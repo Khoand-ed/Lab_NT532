@@ -177,11 +177,14 @@ Sau đó `client.py` phải chỉ ảnh mẫu bằng `--image Dataset/sample/raw
 
 ```bash
 cd ~/lab5
-python3 capture.py --name nguyenvana                 # 40 ảnh, mỗi 0.7 s, có cửa sổ xem trước (VNC)
+python3 capture.py --name nguyenvana                 # Pi Camera CSI: 40 ảnh, mỗi 0.7 s (VNC)
 python3 capture.py --name nguyenvana --manual        # SPACE chụp, q thoát
 python3 capture.py --name nguyenvana --headless --count 30
+python3 capture.py --name nguyenvana --camera http://<IP ĐT>:4747/video --rotate 90  # IP Camera (iOS DroidCam)
+python3 capture.py --name nguyenvana --camera 0      # USB Webcam (/dev/video0)
 ```
 - `--name`: tên thư mục của người, chỉ gồm chữ không dấu, số, `_`, `-` (tên này là nhãn trả về từ server). Tên có khoảng trắng bị từ chối.
+- `--camera` (hoặc biến môi trường `LAB5_CAMERA`): chọn nguồn camera thay thế khi không dùng Pi Camera CSI — xem chi tiết ở mục 6.5; `--rotate {0,90,180,270}` xoay khung hình theo chiều kim đồng hồ nếu ảnh điện thoại bị xoay ngang.
 - Ảnh lưu ở `~/lab5/Dataset/raw/<name>/<name>_001.jpg`, ... (JPEG chất lượng 95). Chạy lại thì đánh số tiếp, không ghi đè.
 - Cửa sổ xem trước hiện số ảnh đã chụp và gợi ý tư thế (đổi sau mỗi 5 ảnh). Ảnh lưu không có chữ.
 - Không có màn hình (SSH không có `DISPLAY`) thì tự chuyển `--headless`.
@@ -380,25 +383,32 @@ python3 pi_client.py --server http://<IP laptop>:8000
 # Chỉ in ra terminal, đo 50 lần, nghỉ 1 s giữa 2 lần (dùng cho số liệu yêu cầu 3)
 python3 pi_client.py --server http://<IP laptop>:8000 --headless --runs 50 --interval 1
 
-# Đặt server một lần cho cả phiên
+# Dùng IP Camera điện thoại hoặc USB Webcam thay cho Pi Camera CSI (mục 6.5)
+python3 pi_client.py --server http://<IP laptop>:8000 --camera http://<IP ĐT>:4747/video --interval 0.2
+python3 pi_client.py --server http://<IP laptop>:8000 --camera 0 --interval 0.2
+
+# Đặt server và camera một lần cho cả phiên
 export LAB5_SERVER=http://<IP laptop>:8000
-python3 pi_client.py --headless
+export LAB5_CAMERA=http://<IP ĐT>:4747/video
+python3 pi_client.py --headless --runs 50 --interval 1
 ```
 
-Mỗi vòng: chụp 1 khung hình 640x480 → nén JPEG (chất lượng 85) → base64 → `POST /recog` (form `image`, `w`, `h`) → đọc JSON → in 1 dòng, ghi 1 dòng CSV. Ở chế độ có cửa sổ, ảnh hiện khung mặt (xanh lá = nhận ra, đỏ = Unknown), tên + xác suất và dòng `RTT ... ms | server ... ms`.
+Mỗi vòng: chụp 1 khung hình (tối đa 640x480, giữ nguyên tỉ lệ khung) → nén JPEG (chất lượng 85) → base64 → `POST /recog` (form `image`, `w`, `h`) → đọc JSON → in 1 dòng, ghi 1 dòng CSV. Ở chế độ có cửa sổ, ảnh hiện khung mặt (xanh lá = nhận ra, đỏ = Unknown), tên + xác suất và dòng `RTT ... ms | server ... ms`.
 
 | Tùy chọn | Mặc định | Ý nghĩa |
 | :--- | :--- | :--- |
 | `--server` | biến `LAB5_SERVER` | Địa chỉ server (có hay không có `/recog` ở cuối đều được) |
+| `--camera` | biến `LAB5_CAMERA` | Nguồn thay Pi Camera CSI: URL IP Camera (`http://.../video`, `/shot.jpg`, `rtsp://...`) hoặc USB webcam (`0`, `/dev/video0`). Để trống thì dùng Pi Camera CSI |
+| `--rotate` | `0` | Xoay khung hình theo chiều kim đồng hồ (`0`, `90`, `180`, `270`), dùng khi luồng camera điện thoại bị xoay ngang |
 | `--runs` | `0` | Số yêu cầu; 0 = chạy tới khi bấm q / Ctrl+C |
 | `--interval` | `0.5` | Nghỉ giữa 2 yêu cầu (giây). Gặp lỗi thì nghỉ ít nhất 1 s |
 | `--warmup` | `1` | Số yêu cầu đầu không tính vào thống kê |
-| `--width`, `--height` | `640`, `480` | Độ phân giải chụp |
+| `--width`, `--height` | `640`, `480` | Kích thước tối đa của khung hình (tự thu nhỏ giữ nguyên tỉ lệ) |
 | `--quality` | `85` | Chất lượng JPEG |
 | `--timeout` | `10` | Timeout HTTP (giây) |
 | `--csv` | `results/timing_<thời gian>.csv` cạnh script | File CSV |
 | `--headless` | tắt | Không mở cửa sổ. SSH không có `DISPLAY`/`WAYLAND_DISPLAY` thì tự bật |
-| `--image` | — | Gửi lặp lại một file ảnh thay cho camera (mục 7) |
+| `--image` | — | Gửi lặp lại một file ảnh thay cho camera (mục 7); không dùng cùng `--camera` |
 
 Lúc bắt đầu, script gọi `GET /health` và in danh sách lớp, ngưỡng; gọi không được thì chỉ cảnh báo rồi chạy tiếp. Camera được `stop()` + `close()` khi thoát, kể cả khi Ctrl+C.
 
@@ -455,6 +465,30 @@ curl http://<IP laptop>:8000/
 curl http://<IP laptop>:8000/health
 ```
 Phải thấy `OK!` và JSON có danh sách lớp. Nếu treo rồi báo timeout: firewall chưa mở, sai IP hoặc 2 máy khác mạng.
+
+### 6.5. Dùng camera thay thế khi Pi Camera CSI gặp lỗi (`--camera`)
+Khi module/cáp Pi Camera CSI gặp sự cố (ví dụ `rpicam-hello --list-cameras` vẫn thấy `imx219` nhưng chụp báo `Camera frontend has timed out`), cả `capture.py` và `pi_client.py` đều hỗ trợ chuyển nhanh sang **USB Webcam** hoặc **IP Camera điện thoại** qua tham số `--camera` (hoặc biến môi trường `LAB5_CAMERA`) mà vẫn giữ nguyên mô hình IoT **Pi Client → Laptop Edge Server**:
+
+1. **USB Webcam cắm vào Pi:**
+   ```bash
+   lsusb                                        # kiểm tra Pi đã nhận webcam USB
+   sudo apt install -y v4l-utils
+   v4l2-ctl --list-devices                      # lấy số /dev/videoN đầu tiên của webcam (vd /dev/video0 -> 0)
+   python3 -c "import cv2; c=cv2.VideoCapture(0); ok,f=c.read(); print('OK:', ok, None if f is None else f.shape); c.release()"
+   ```
+   *(Nếu cáp Pi Camera CSI cũ vẫn cắm, nó có thể chiếm `/dev/video0` khiến USB webcam sang `/dev/video1` hoặc `/dev/video2`; nên tắt Pi và rút cáp CSI lỗi ra.)* Chạy bằng `--camera 0` (hoặc `--camera /dev/video0`).
+
+2. **Điện thoại làm IP Camera (cùng mạng Wi-Fi hoặc Hotspot với Pi & Laptop):**
+   - **iOS (iPhone):** cài **DroidCam Webcam & OBS Camera** (miễn phí trên App Store), cấp quyền *Camera* và *Mạng cục bộ (Local Network)*, giữ màn hình sáng, không mở song song tab trình duyệt xem stream → URL là `http://<IP iPhone>:4747/video`.
+   - **Android:** cài **IP Webcam**, bấm *Start server* → dùng `http://<IP ĐT>:8080/video` (xem mượt qua VNC) hoặc `http://<IP ĐT>:8080/shot.jpg` (chụp từng ảnh, nhẹ).
+   - Kiểm tra kết nối từ Pi trước khi chạy: `curl -I --max-time 3 http://<IP iPhone>:4747/`.
+
+**Cơ chế xử lý trong `capture.py` và `pi_client.py`:**
+- URL ảnh tĩnh (`/shot.jpg`, `.jpg`, `.png`, ...) dùng `SnapshotCamera` (`requests.Session` kèm thử lại khi rớt gói tạm thời).
+- URL HTTP MJPEG (`/video`, ...) dùng `HttpMjpegCamera` đọc trực tiếp qua `requests` trên luồng nền để luôn giữ khung hình mới nhất (không bị trễ bộ đệm và tránh lỗi FFmpeg của OpenCV trên Pi).
+- URL `rtsp://` và chỉ số USB webcam (`0`, `/dev/video0`) dùng `StreamCamera` (`cv2.VideoCapture` trên luồng nền).
+- Mọi nguồn đều qua `fit_frame()`: xoay theo `--rotate` (nếu có) và thu nhỏ giữ nguyên tỉ lệ khung hình (tối đa `640×480` hoặc `480×640` khi cầm dọc) để không làm méo mặt.
+- **Số liệu Yêu cầu 3 không bị sai lệch:** thời gian lấy khung hình từ IP Camera/USB nằm ở cột `capture_ms`, còn `rtt_ms` vẫn chỉ tính từ lúc Pi gửi ảnh lên Laptop Edge Server đến khi nhận xong JSON kết quả.
 
 ---
 
@@ -529,6 +563,8 @@ Kết quả nhóm đã kiểm thử trên laptop:
 | `error: thiếu --server` | Chưa truyền `--server` hoặc chưa `export LAB5_SERVER=...` |
 | `Không nạp được picamera2` | Chưa `sudo apt install -y python3-picamera2`, hoặc đang chạy trong venv tạo không có `--system-site-packages` |
 | `No cameras available` / camera không có trong `rpicam-hello --list-cameras` | Cáp CSI cắm ngược hoặc lỏng (tắt Pi rồi cắm lại). Bookworm: không bật *Legacy Camera* |
+| `--list-cameras` thấy `imx219` nhưng `rpicam-hello` báo `Camera frontend has timed out` / `Dequeue timer expired` | Đường I2C thông nhưng đường dữ liệu MIPI CSI-2 lỗi: tắt Pi, ấn chặt khớp nối `SUNNY` dưới ống kính trên bo camera và 2 đầu cáp CSI, kiểm tra nguồn (`vcgencmd get_throttled`), hoặc đổi cáp/camera; tạm thời chuyển sang USB Webcam / IP Camera bằng `--camera` (mục 6.5) |
+| IP Camera báo trả về trang web HTML, quá thời gian chờ khung hình, hoặc ảnh bị xoay ngang | Dùng đúng URL luồng (DroidCam iOS: `http://<IP>:4747/video`; IP Webcam Android: `http://<IP>:8080/video` hoặc `/shot.jpg`), đóng tab trình duyệt đang xem stream, bật quyền *Mạng cục bộ* và giữ sáng màn hình trên iOS; ảnh xoay ngang thì thêm `--rotate 90` hoặc `270` |
 | `Device or resource busy` / `Camera __init__ sequence did not complete` | Một chương trình khác đang giữ camera (`rpicam-hello`, `capture.py` chạy song song). Tắt nó trước |
 | Qua SSH báo `Không có màn hình (DISPLAY), tự chuyển sang --headless` | Bình thường. Muốn có cửa sổ thì chạy trong VNC hoặc màn hình của Pi |
 | `UnicodeEncodeError` khi chạy `pi_client.py` trên Windows | Terminal không dùng UTF-8: `$env:PYTHONIOENCODING = "utf-8"` |
