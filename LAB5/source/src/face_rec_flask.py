@@ -96,7 +96,6 @@ def decode_image(b64_string):
 
 
 def recognize(frame, threshold=None, margin=None):
-    """Nhận diện mọi khuôn mặt trong ảnh RGB, trả về (kết quả, thời gian từng bước)."""
     threshold = args.threshold if threshold is None else threshold
     margin = args.margin if margin is None else margin
     timing = {}
@@ -112,7 +111,6 @@ def recognize(frame, threshold=None, margin=None):
     if faces_found == 0:
         return result, timing
 
-    # Cắt và chuẩn hoá giống hệt lúc align + train
     img_h, img_w = frame.shape[0:2]
     det = bounding_boxes[:, 0:4]
     boxes = []
@@ -127,11 +125,9 @@ def recognize(frame, threshold=None, margin=None):
         cropped = frame[bb[1]:bb[3], bb[0]:bb[2], :]
         scaled = Image.fromarray(cropped).resize((INPUT_IMAGE_SIZE, INPUT_IMAGE_SIZE), Image.BILINEAR)
         batch[i] = facenet.prewhiten(np.asarray(scaled))
-        # Khung trả về: không có margin, giới hạn trong ảnh
         boxes.append([int(max(det[i][0], 0)), int(max(det[i][1], 0)),
                       int(min(det[i][2], img_w)), int(min(det[i][3], img_h))])
 
-    # Tất cả khuôn mặt chạy chung 1 lần sess.run
     feed_dict = {images_placeholder: batch, phase_train_placeholder: False}
     emb_array = sess.run(embeddings, feed_dict=feed_dict)
     timing['embed_ms'] = (time.perf_counter() - t0) * 1000
@@ -147,7 +143,6 @@ def recognize(frame, threshold=None, margin=None):
         name = class_names[best_class_indices[i]] if prob >= threshold else 'Unknown'
         result['faces'].append({'name': name, 'prob': prob, 'box': boxes[i]})
 
-    # Kết quả chính = khuôn mặt lớn nhất
     largest = max(result['faces'], key=lambda f: (f['box'][2] - f['box'][0]) * (f['box'][3] - f['box'][1]))
     result['name'] = largest['name']
     result['prob'] = largest['prob']
@@ -185,7 +180,6 @@ def health():
 @app.route('/recog', methods=['POST'])
 @cross_origin()
 def upload_img_file():
-    # base 64 (w, h giữ lại cho client cũ, không dùng); đọc body trước khi bấm giờ để server_ms không tính thời gian truyền
     f = request.form.get('image')
     t_start = time.perf_counter()
     if not f:

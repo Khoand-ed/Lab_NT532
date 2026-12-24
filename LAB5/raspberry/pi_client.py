@@ -268,11 +268,6 @@ def _extract_boundary(content_type):
 
 
 class HttpMjpegCamera:
-    """Đọc luồng HTTP MJPEG trực tiếp bằng requests (tương thích tốt với DroidCam iOS / SimpleIPCamera / IP Webcam).
-
-    Chạy luồng nền để luôn giữ khung hình mới nhất và tránh lỗi bộ giải mã FFmpeg của OpenCV trên Pi.
-    """
-
     def __init__(self, url, width, height, rotate=0, open_timeout=10.0):
         self._url = url
         self._width = width
@@ -436,11 +431,7 @@ def encode_frame(frame, quality):
 
 
 def recognize(session, url, image_b64, width, height, timeout):
-    """POST ảnh lên server, đo rtt_ms.
 
-    Trả về (result, rtt_ms, status): result là dict JSON của server (None nếu lỗi),
-    rtt_ms tính từ ngay trước khi gửi đến khi đọc xong JSON (None nếu không kết nối được).
-    """
     data = {"image": image_b64, "w": width, "h": height}
     start = time.perf_counter()
     try:

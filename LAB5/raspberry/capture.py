@@ -242,11 +242,6 @@ def _extract_boundary(content_type):
 
 
 class HttpMjpegCamera:
-    """Đọc luồng HTTP MJPEG trực tiếp bằng requests (tương thích tốt với DroidCam iOS / SimpleIPCamera / IP Webcam).
-
-    Chạy luồng nền để luôn giữ khung hình mới nhất và tránh lỗi bộ giải mã FFmpeg của OpenCV trên Pi.
-    """
-
     def __init__(self, url, width, height, rotate=0, open_timeout=10.0):
         try:
             import requests
