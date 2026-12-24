@@ -33,25 +33,42 @@ class RoomPublisher:
         self.device = device
         self.last_ts = 0
         self.last_heartbeat = 0.0
+        self.published = 0
+        self.acked = 0
+        self.released = False
+        self.online = None  # None: chưa nối lần nào
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id='lab6-{}-{}'.format(device, os.getpid()))
         self.client.username_pw_set(token)
         self.client.reconnect_delay_set(1, 15)
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
+        self.client.on_publish = self._on_publish
         # connect_async + loop_start: ThingsBoard chưa chạy thì tự thử lại, tin QoS 1 nằm chờ trong hàng đợi
         self.client.connect_async(host, port, keepalive=20)
         self.client.loop_start()
 
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code.is_failure:
-            say('[ThingsBoard] {} bị từ chối: {} (đã chạy thingsboard/provision.py chưa?)'.format(
+            say('[ThingsBoard] {} bị từ chối: {} (ThingsBoard đang khởi động, hoặc chưa chạy provision.py)'.format(
                 self.device, reason_code))
         else:
+            self.online = True
             say('[ThingsBoard] {} đã kết nối'.format(self.device))
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties):
-        if reason_code.is_failure:
-            say('[ThingsBoard] {} mất kết nối ({}), đang thử lại'.format(self.device, reason_code))
+        # Mỗi lần thử lại không được cũng gọi hàm này: chỉ báo một lần
+        if reason_code.is_failure and self.online is not False:
+            self.online = False
+            say('[ThingsBoard] {} mất kết nối, đang thử lại (điểm danh vẫn được lưu và sẽ gửi bù)'.format(self.device))
+
+    def _on_publish(self, client, userdata, mid, reason_code, properties):
+        self.acked += 1
+        if self.released and self.unsent() == 0:
+            client.disconnect()
+
+    def unsent(self):
+        """Số tin QoS 1 chưa được ThingsBoard xác nhận (đang chờ trong hàng đợi của paho)."""
+        return self.published - self.acked
 
     def next_ts(self, ts_ms):
         # ThingsBoard giữ một giá trị cho mỗi (device, key, ts): hai người cùng ảnh phải khác ts
@@ -60,7 +77,9 @@ class RoomPublisher:
 
     def publish(self, ts_ms, values):
         payload = json.dumps({'ts': ts_ms, 'values': values}, ensure_ascii=False)
-        return self.client.publish(TELEMETRY_TOPIC, payload, qos=1)
+        self.published += 1
+        # Đang mất kết nối vẫn gọi được: tin QoS 1 nằm chờ rồi tự gửi khi nối lại
+        self.client.publish(TELEMETRY_TOPIC, payload, qos=1)
 
     def heartbeat(self, ts_ms, client_id):
         """Báo phòng đang có client gửi ảnh, tối đa 10 giây một lần (chỉ khi đang có kết nối)."""
@@ -93,15 +112,37 @@ class AttendanceBook:
         self.csv_dir = csv_dir
         self.last_saved = {}
         self.sightings = defaultdict(deque)
-        self.unsent = []
         os.makedirs(csv_dir, exist_ok=True)
         self.reload()
-        tb = config['thingsboard']
+        self.tb = config['thingsboard'] if use_thingsboard else None
         self.publishers = {}
-        if use_thingsboard:
-            for room_id, room in self.rooms.items():
-                self.publishers[room_id] = RoomPublisher(
-                    room_id, room['device'], room['token'], tb['mqtt_host'], tb['mqtt_port'])
+
+    def _publisher(self, room_id):
+        """Kết nối ThingsBoard khi phòng có ảnh đầu tiên. ThingsBoard ngắt phiên cũ khi có phiên mới dùng
+        cùng token, nên mỗi phòng chỉ được một server (server đang giữ partition của phòng) kết nối."""
+        if self.tb is None or room_id not in self.rooms:
+            return None
+        publisher = self.publishers.get(room_id)
+        if publisher and publisher.released:
+            if publisher.unsent():
+                publisher.released = False
+            else:
+                publisher.close()
+                del self.publishers[room_id]
+        if room_id not in self.publishers:
+            room = self.rooms[room_id]
+            self.publishers[room_id] = RoomPublisher(
+                room_id, room['device'], room['token'], self.tb['mqtt_host'], self.tb['mqtt_port'])
+        return self.publishers[room_id]
+
+    def release_rooms(self):
+        """Kafka chia lại partition: ngắt kết nối mọi phòng (phòng còn tin chờ thì gửi xong mới ngắt).
+        Phòng nào vẫn thuộc server này sẽ được nối lại khi có ảnh tiếp theo."""
+        for room_id, publisher in list(self.publishers.items()):
+            publisher.released = True
+            if publisher.unsent() == 0:
+                publisher.close()
+                del self.publishers[room_id]
 
     def student(self, label):
         info = self.students.get(label, {})
@@ -147,7 +188,7 @@ class AttendanceBook:
 
     def _save(self, room_id, client_id, ts_ms, label, prob):
         name, student_id = self.student(label)
-        publisher = self.publishers.get(room_id)
+        publisher = self._publisher(room_id)
         ts = publisher.next_ts(ts_ms) if publisher else ts_ms
         self.last_saved[(room_id, label)] = ts
         path = self._csv_path(ts)
@@ -163,22 +204,22 @@ class AttendanceBook:
         except OSError as error:  # vd file đang mở trong Excel
             say('CẢNH BÁO: không ghi được {}: {}'.format(path, error))
         if publisher:
-            self.unsent.append(publisher.publish(ts, {
+            publisher.publish(ts, {
                 'timestamp': format_timestamp(ts), 'room_id': room_id, 'student_name': name,
-                'student_id': student_id, 'confidence': round(prob, 4)}))
-            self.unsent = [info for info in self.unsent if not info.is_published()]
+                'student_id': student_id, 'confidence': round(prob, 4)})
 
     def heartbeat(self, room_id, client_id, ts_ms):
-        if room_id in self.publishers:
-            self.publishers[room_id].heartbeat(ts_ms, client_id)
+        publisher = self._publisher(room_id)
+        if publisher:
+            publisher.heartbeat(ts_ms, client_id)
 
     def close(self, wait_s=5):
         deadline = time.monotonic() + wait_s
-        while any(not info.is_published() for info in self.unsent) and time.monotonic() < deadline:
+        while any(p.unsent() for p in self.publishers.values()) and time.monotonic() < deadline:
             time.sleep(0.1)
-        lost = sum(not info.is_published() for info in self.unsent)
+        lost = sum(p.unsent() for p in self.publishers.values())
         if lost:
-            say('CẢNH BÁO: {} lần điểm danh chưa gửi được lên ThingsBoard, vẫn còn trong {}'.format(
+            say('CẢNH BÁO: {} tin chưa gửi được lên ThingsBoard, các lần điểm danh vẫn còn trong {}'.format(
                 lost, self.csv_dir))
         for publisher in self.publishers.values():
             publisher.close()

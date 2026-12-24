@@ -102,6 +102,12 @@ def main(args):
                 with open(classifier_filename_exp, 'wb') as outfile:
                     pickle.dump((model, class_names), outfile)
                 print('Saved classifier model to file "%s"' % classifier_filename_exp)
+
+                # Lưu đặc trưng các ảnh train: server so khoảng cách để loại người lạ (Lab 6)
+                gallery = os.path.splitext(classifier_filename_exp)[0] + '_gallery.npz'
+                np.savez(gallery, embeddings=emb_array.astype(np.float32), labels=np.array(labels),
+                         class_names=np.array(class_names))
+                print('Saved training embeddings to file "%s"' % gallery)
                 
             elif (args.mode=='CLASSIFY'):
                 # Classify images

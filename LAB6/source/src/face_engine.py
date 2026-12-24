@@ -24,6 +24,7 @@ SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SRC_DIR)
 DEFAULT_CLASSIFIER = 'Models/facemodel.pkl'
 DEFAULT_MODEL = 'Models/20180402-114759.pb'
+MAX_DISTANCE = 0.85  # chọn bằng evaluate_unknown.py
 
 
 def resolve_path(path):
@@ -46,25 +47,41 @@ def decode_image(data):
 
 
 class FaceEngine:
-    def __init__(self, classifier=DEFAULT_CLASSIFIER, model=DEFAULT_MODEL, threshold=0.7, margin=32):
+    def __init__(self, classifier=DEFAULT_CLASSIFIER, model=DEFAULT_MODEL, threshold=0.7, margin=32,
+                 max_distance=MAX_DISTANCE):
         self.threshold = threshold
         self.margin = margin
+        self.max_distance = max_distance
         with open(resolve_path(classifier), 'rb') as file:
             self.model, self.class_names = pickle.load(file)
         print('Đã nạp SVM, các lớp: {}'.format(', '.join(self.class_names)))
+        self.gallery = self._load_gallery(os.path.splitext(resolve_path(classifier))[0] + '_gallery.npz')
 
         with tf.Graph().as_default():
             gpu_options = tf.compat.v1.GPUOptions(per_process_gpu_memory_fraction=0.6)
             self.sess = tf.compat.v1.Session(
                 config=tf.compat.v1.ConfigProto(gpu_options=gpu_options, log_device_placement=False))
             with self.sess.as_default():
+                # Tạo MTCNN trước: nạp trọng số của nó sau khi graph đã có FaceNet chậm hơn nhiều
+                self.pnet, self.rnet, self.onet = align.detect_face.create_mtcnn(
+                    self.sess, os.path.join(SRC_DIR, 'align'))
                 facenet.load_model(resolve_path(model))
                 graph = tf.compat.v1.get_default_graph()
                 self.images_placeholder = graph.get_tensor_by_name('input:0')
                 self.embeddings = graph.get_tensor_by_name('embeddings:0')
                 self.phase_train_placeholder = graph.get_tensor_by_name('phase_train:0')
-                self.pnet, self.rnet, self.onet = align.detect_face.create_mtcnn(
-                    self.sess, os.path.join(SRC_DIR, 'align'))
+
+    def _load_gallery(self, path):
+        """Đặc trưng các ảnh train, theo từng lớp. SVM chỉ biết các lớp đã học nên luôn chọn một thành viên
+        cho người lạ, có khi với xác suất cao; khoảng cách tới ảnh đã học mới cho biết đó là người lạ."""
+        if not os.path.exists(path):
+            print('CẢNH BÁO: thiếu {}, người lạ dễ bị nhận nhầm. Train lại bằng classifier.py TRAIN'.format(path))
+            return None
+        data = np.load(path)
+        if list(data['class_names']) != list(self.class_names):
+            print('CẢNH BÁO: {} không khớp với SVM, bỏ qua. Train lại bằng classifier.py TRAIN'.format(path))
+            return None
+        return [data['embeddings'][data['labels'] == c] for c in range(len(self.class_names))]
 
     def recognize(self, frame, threshold=None, margin=None):
         threshold = self.threshold if threshold is None else threshold
@@ -120,8 +137,13 @@ class FaceEngine:
 
         for i in range(len(cropped_faces)):
             prob = float(best_class_probabilities[i])
-            name = self.class_names[best_class_indices[i]] if prob >= threshold else 'Unknown'
-            result['faces'].append({'name': name, 'prob': prob, 'box': boxes[i]})
+            known, distance = prob >= threshold, None
+            if self.gallery is not None:
+                # Khoảng cách tới ảnh train gần nhất của lớp được chọn: 0 = giống hệt, lớn = khác người
+                distance = float(np.linalg.norm(self.gallery[best_class_indices[i]] - emb_array[i], axis=1).min())
+                known = known and distance <= self.max_distance
+            name = self.class_names[best_class_indices[i]] if known else 'Unknown'
+            result['faces'].append({'name': name, 'prob': prob, 'distance': distance, 'box': boxes[i]})
 
         largest = max(result['faces'], key=lambda f: (f['box'][2] - f['box'][0]) * (f['box'][3] - f['box'][1]))
         result['name'] = largest['name']

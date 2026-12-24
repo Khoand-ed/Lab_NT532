@@ -25,7 +25,7 @@ from kafka import ConsumerRebalanceListener, KafkaConsumer, KafkaProducer
 from kafka.errors import KafkaError
 
 from attendance import AttendanceBook, say
-from face_engine import DEFAULT_CLASSIFIER, DEFAULT_MODEL, ROOT_DIR, FaceEngine, decode_image
+from face_engine import DEFAULT_CLASSIFIER, DEFAULT_MODEL, MAX_DISTANCE, ROOT_DIR, FaceEngine, decode_image
 
 for stream in (sys.stdout, sys.stderr):
     stream.reconfigure(encoding='utf-8', errors='replace')
@@ -44,6 +44,8 @@ def parse_arguments(argv):
     p.add_argument('--config', default=DEFAULT_CONFIG, help='File config.json')
     p.add_argument('--broker', help='IP:port của Kafka (mặc định: kafka.bootstrap trong config.json)')
     p.add_argument('--threshold', type=float, default=0.7, help='Xác suất tối thiểu, thấp hơn là Unknown')
+    p.add_argument('--max-distance', type=float, default=MAX_DISTANCE,
+                   help='Khoảng cách tối đa tới ảnh đã học, lớn hơn là Unknown (mặc định %(default)s)')
     p.add_argument('--margin', type=int, default=32, help='Lề quanh khung mặt khi cắt (giống lúc align)')
     p.add_argument('--max-age', type=float, default=600,
                    help='Bỏ qua ảnh nằm trên Kafka lâu hơn số giây này (mặc định 600)')
@@ -75,7 +77,7 @@ class ReloadOnAssign(ConsumerRebalanceListener):
         self.book = book
 
     def on_partitions_revoked(self, revoked):
-        pass
+        self.book.release_rooms()
 
     def on_partitions_assigned(self, assigned):
         self.book.reload()
@@ -101,7 +103,8 @@ def capture_time(headers, broker_ms):
 class Server:
     def __init__(self, args, config):
         self.args = args
-        self.engine = FaceEngine(args.classifier, args.model, args.threshold, args.margin)
+        self.engine = FaceEngine(args.classifier, args.model, args.threshold, args.margin,
+                                 args.max_distance)
         self.engine.warm_up()
         self.book = AttendanceBook(config, os.path.join(ROOT_DIR, 'results'), not args.no_thingsboard)
         missing = [label for label in self.engine.class_names if label not in config['students']]
@@ -153,7 +156,8 @@ class Server:
             label = face['name']
             name, student_id = ('Unknown', '') if label == 'Unknown' else self.book.student(label)
             item = {'label': label, 'name': name, 'student_id': student_id,
-                    'prob': round(face['prob'], 4), 'box': face['box'], 'attendance': None}
+                    'prob': round(face['prob'], 4), 'box': face['box'], 'attendance': None,
+                    'distance': None if face['distance'] is None else round(face['distance'], 3)}
             if best.get(label) == i:
                 item['attendance'], item['attendance_time'] = self.book.observe(
                     room_id, client_id, ts_ms, label, face['prob'])
@@ -189,7 +193,9 @@ class Server:
                         skipped = 0
                     producer.send(self.topic_out, json.dumps(result, ensure_ascii=False).encode('utf-8'),
                                   key=result['client_id'].encode('utf-8'))
-                    names = ', '.join('{} {:.2f}'.format(f['name'], f['prob']) for f in result['faces'])
+                    names = ', '.join('{} {:.2f}{}'.format(
+                        f['name'], f['prob'], '' if f['distance'] is None else ' (kc {:.2f})'.format(f['distance']))
+                        for f in result['faces'])
                     log('p{}#{} {}/{}: {} | chờ {:.0f} ms, xử lý {:.0f} ms'.format(
                         message.partition, message.offset, result['client_id'], result['room_id'] or '?',
                         result.get('error') or names or 'không có mặt', result['queue_ms'], result['server_ms']))
