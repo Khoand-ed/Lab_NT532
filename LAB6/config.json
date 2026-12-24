@@ -1,0 +1,33 @@
+{
+  "_comment": "Cấu hình chung Lab 6 (NT532.R12 - Nhóm 10). Token và tài khoản chỉ dùng cho ThingsBoard chạy local.",
+  "kafka": {
+    "bootstrap": "localhost:9092",
+    "topic_images": "send_image",
+    "topic_results": "receive_result",
+    "group_id": "facenet-server"
+  },
+  "thingsboard": {
+    "url": "http://localhost:8080",
+    "mqtt_host": "localhost",
+    "mqtt_port": 1883,
+    "tenant_admin": {
+      "email": "nhom10@nt532.local",
+      "password": "Nhom10@2026"
+    },
+    "device_profile": "Attendance-Room"
+  },
+  "attendance": {
+    "cooldown_s": 300,
+    "confirm_frames": 2,
+    "confirm_window_s": 10
+  },
+  "students": {
+    "tantai": { "name": "Võ Tấn Tài", "id": "22521288" },
+    "dangkhoa": { "name": "Nguyễn Đăng Khoa", "id": "23520747" },
+    "hoangphuoc": { "name": "Lâm Hoàng Phước", "id": "22521153" }
+  },
+  "rooms": {
+    "B1.02": { "device": "Room-B1.02", "token": "nhom10-room-b102" },
+    "B1.04": { "device": "Room-B1.04", "token": "nhom10-room-b104" }
+  }
+}

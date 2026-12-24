@@ -16,3 +16,6 @@ imageio
 six
 flask
 flask_cors
+# Lab 6
+kafka-python==3.0.13
+paho-mqtt==2.2.0
