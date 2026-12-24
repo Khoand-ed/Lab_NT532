@@ -24,7 +24,7 @@ os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '2')  # ẩn cảnh báo thiếu C
 from kafka import ConsumerRebalanceListener, KafkaConsumer, KafkaProducer
 from kafka.errors import KafkaError
 
-from attendance import AttendanceBook
+from attendance import AttendanceBook, say
 from face_engine import DEFAULT_CLASSIFIER, DEFAULT_MODEL, ROOT_DIR, FaceEngine, decode_image
 
 for stream in (sys.stdout, sys.stderr):
@@ -36,7 +36,7 @@ CLOCK_SKEW_MS = 30000  # giờ Pi lệch hơn mức này so với giờ broker n
 
 
 def log(message):
-    print('[{}] {}'.format(time.strftime('%H:%M:%S'), message), flush=True)
+    say('[{}] {}'.format(time.strftime('%H:%M:%S'), message))
 
 
 def parse_arguments(argv):
@@ -61,6 +61,13 @@ def connect(factory, what):
         except KafkaError as error:
             log('Chưa kết nối được Kafka ({}): {}. Thử lại sau 3 s'.format(what, error))
             time.sleep(3)
+
+
+def close_quietly(client):
+    try:
+        client.close()
+    except KafkaError:
+        pass
 
 
 class ReloadOnAssign(ConsumerRebalanceListener):
@@ -156,10 +163,19 @@ class Server:
             output.append(item)
         return output
 
-    def run(self, consumer, producer):
+    def run(self, make_consumer, producer):
+        consumer = make_consumer()
         skipped = 0
         while self.running:
-            batches = consumer.poll(timeout_ms=500, max_records=10)
+            try:
+                batches = consumer.poll(timeout_ms=500, max_records=10)
+            except KafkaError as error:
+                # Kafka khởi động lại / mất mạng: tạo lại consumer, đọc tiếp từ offset đã commit
+                log('Mất kết nối Kafka: {!r}. Đang nối lại'.format(error))
+                close_quietly(consumer)
+                time.sleep(2)
+                consumer = make_consumer()
+                continue
             if not batches:
                 continue
             for messages in batches.values():
@@ -183,6 +199,7 @@ class Server:
                 consumer.commit()
             except KafkaError as error:
                 log('Chưa commit được offset: {!r}'.format(error))
+        close_quietly(consumer)
 
 
 def main():
@@ -194,11 +211,14 @@ def main():
 
     server = Server(args, config)
     producer = connect(lambda: KafkaProducer(bootstrap_servers=[broker]), 'producer')
-    consumer = connect(lambda: KafkaConsumer(
-        bootstrap_servers=[broker], group_id=kafka['group_id'], auto_offset_reset='latest',
-        enable_auto_commit=False, max_partition_fetch_bytes=MAX_MESSAGE_BYTES,
-        session_timeout_ms=15000, heartbeat_interval_ms=3000), 'consumer')
-    consumer.subscribe([kafka['topic_images']], listener=ReloadOnAssign(server.book))
+
+    def make_consumer():
+        consumer = connect(lambda: KafkaConsumer(
+            bootstrap_servers=[broker], group_id=kafka['group_id'], auto_offset_reset='latest',
+            enable_auto_commit=False, max_partition_fetch_bytes=MAX_MESSAGE_BYTES,
+            session_timeout_ms=15000, heartbeat_interval_ms=3000), 'consumer')
+        consumer.subscribe([kafka['topic_images']], listener=ReloadOnAssign(server.book))
+        return consumer
 
     def stop(*_):
         server.running = False
@@ -207,11 +227,10 @@ def main():
 
     log('Chờ ảnh ở topic {} trên {} (Ctrl+C để dừng)'.format(kafka['topic_images'], broker))
     try:
-        server.run(consumer, producer)
+        server.run(make_consumer, producer)
     finally:
         log('Đang dừng...')
-        consumer.close()
-        producer.close()
+        close_quietly(producer)
         server.book.close()
 
 

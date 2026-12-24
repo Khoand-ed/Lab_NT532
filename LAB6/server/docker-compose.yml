@@ -49,9 +49,10 @@ services:
     depends_on:
       - zookeeper
     healthcheck:
-      test: ["CMD-SHELL", "/opt/bitnami/kafka/bin/kafka-topics.sh --list --bootstrap-server kafka:29092 >/dev/null 2>&1"]
+      # Chỉ thử mở cổng: gọi kafka-topics.sh ở đây sẽ khởi động một JVM mỗi lần, rất tốn CPU
+      test: ["CMD", "/bin/bash", "-c", "</dev/tcp/kafka/29092"]
       interval: 5s
-      timeout: 20s
+      timeout: 5s
       retries: 20
 
   # Chạy một lần rồi thoát. Ảnh khuôn mặt chỉ giữ 1 giờ trên Kafka, kết quả giữ 1 ngày.

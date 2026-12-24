@@ -2,6 +2,7 @@
 import csv
 import json
 import os
+import sys
 import time
 from collections import defaultdict, deque
 from datetime import datetime
@@ -11,6 +12,12 @@ import paho.mqtt.client as mqtt
 TELEMETRY_TOPIC = 'v1/devices/me/telemetry'
 CSV_COLUMNS = ['ts_ms', 'timestamp', 'room_id', 'label', 'student_name', 'student_id', 'confidence', 'client_id']
 HEARTBEAT_S = 10
+
+
+def say(message):
+    # Ghi cả dòng một lần: callback MQTT chạy ở luồng riêng, print() thường có thể bị xen dòng
+    sys.stdout.write(message + '\n')
+    sys.stdout.flush()
 
 
 def format_timestamp(ts_ms):
@@ -37,14 +44,14 @@ class RoomPublisher:
 
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code.is_failure:
-            print('[ThingsBoard] {} bị từ chối: {} (đã chạy thingsboard/provision.py chưa?)'.format(
-                self.device, reason_code), flush=True)
+            say('[ThingsBoard] {} bị từ chối: {} (đã chạy thingsboard/provision.py chưa?)'.format(
+                self.device, reason_code))
         else:
-            print('[ThingsBoard] {} đã kết nối'.format(self.device), flush=True)
+            say('[ThingsBoard] {} đã kết nối'.format(self.device))
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties):
         if reason_code.is_failure:
-            print('[ThingsBoard] {} mất kết nối ({}), đang thử lại'.format(self.device, reason_code), flush=True)
+            say('[ThingsBoard] {} mất kết nối ({}), đang thử lại'.format(self.device, reason_code))
 
     def next_ts(self, ts_ms):
         # ThingsBoard giữ một giá trị cho mỗi (device, key, ts): hai người cùng ảnh phải khác ts
@@ -154,7 +161,7 @@ class AttendanceBook:
                 writer.writerow([ts, format_timestamp(ts), room_id, label, name, student_id,
                                  round(prob, 4), client_id])
         except OSError as error:  # vd file đang mở trong Excel
-            print('CẢNH BÁO: không ghi được {}: {}'.format(path, error), flush=True)
+            say('CẢNH BÁO: không ghi được {}: {}'.format(path, error))
         if publisher:
             self.unsent.append(publisher.publish(ts, {
                 'timestamp': format_timestamp(ts), 'room_id': room_id, 'student_name': name,
@@ -171,7 +178,7 @@ class AttendanceBook:
             time.sleep(0.1)
         lost = sum(not info.is_published() for info in self.unsent)
         if lost:
-            print('CẢNH BÁO: {} lần điểm danh chưa gửi được lên ThingsBoard, vẫn còn trong {}'.format(
-                lost, self.csv_dir), flush=True)
+            say('CẢNH BÁO: {} lần điểm danh chưa gửi được lên ThingsBoard, vẫn còn trong {}'.format(
+                lost, self.csv_dir))
         for publisher in self.publishers.values():
             publisher.close()
