@@ -1,0 +1,16 @@
+# FaceNet đã huấn luyện sẵn (~226 MB), vượt giới hạn 100 MB/file của GitHub.
+# Tải lại từ link Google Drive trong đề Lab 5, chép vào source/Models/.
+source/Models/
+
+# Ảnh khuôn mặt (dữ liệu cá nhân) và kết quả đo
+Dataset/
+results/
+PROCESSED.png
+
+# IP của từng máy (sao chép từ .env.example)
+server/.env
+
+# Môi trường Python và cache
+.venv/
+__pycache__/
+*.pyc
