@@ -22,12 +22,31 @@
     "confirm_window_s": 10
   },
   "students": {
-    "tantai": { "name": "Võ Tấn Tài", "id": "22521288" },
-    "dangkhoa": { "name": "Nguyễn Đăng Khoa", "id": "23520747" },
-    "hoangphuoc": { "name": "Lâm Hoàng Phước", "id": "22521153" }
+    "tantai": {
+      "name": "Võ Tấn Tài",
+      "id": "22521288"
+    },
+    "dangkhoa": {
+      "name": "Nguyễn Đăng Khoa",
+      "id": "23520747"
+    },
+    "hoangphuoc": {
+      "name": "Lâm Hoàng Phước",
+      "id": "22521153"
+    }
   },
   "rooms": {
-    "B1.02": { "device": "Room-B1.02", "token": "nhom10-room-b102" },
-    "B1.04": { "device": "Room-B1.04", "token": "nhom10-room-b104" }
+    "E3.1": {
+      "device": "Room-E3.1",
+      "token": "nhom10-room-E31"
+    },
+    "B1.02": {
+      "device": "Room-B1.02",
+      "token": "nhom10-room-b102"
+    },
+    "B1.04": {
+      "device": "Room-B1.04",
+      "token": "nhom10-room-b104"
+    }
   }
 }
