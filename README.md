@@ -14,7 +14,7 @@ Giảng viên hướng dẫn: Phan Trung Phát
 
 | Lab | Nội dung | Thiết bị và công nghệ | Hướng dẫn |
 |---|---|---|---|
-| [1](LAB1/) | Làm quen Arduino: LED, nút bấm, LED 7 đoạn, LCD | Arduino Uno | [Xem bên dưới](#lab-1) |
+| [1](LAB1/) | Làm quen Arduino: LED, nút bấm, LED 7 đoạn, LCD | Arduino Uno |  |
 | [2](LAB2/) | Cửa tự động, đo mức nước, giám sát nhịp tim | Arduino Uno, HC-SR04, Pulse Sensor | [README](LAB2/README.md) |
 | [3](LAB3/) | HTTP và MQTT: trò chơi nhớ số, đèn đường cấu hình từ xa, giám sát nhiệt độ và độ ẩm | ESP32 (có thêm bản ESP8266), Raspberry Pi, Mosquitto, Python | [README](LAB3/README.md), [bản ESP8266](LAB3/esp8266/README.md) |
 | [4](LAB4/) | Dashboard IoT chạy local, điều khiển LED, lưu và tải log | 2 ESP32, Raspberry Pi, ThingsBoard CE, Docker | [README](LAB4/README.md) |
@@ -28,20 +28,6 @@ Raspberry Pi ──ảnh──► Kafka ──► server FaceNet (laptop) ──
      ▲                                   │
      └────────── kết quả qua Kafka ──────┘
 ```
-
-## Lab 1
-
-Lab 1 không có README riêng. Mở file trong thư mục `LAB1/BaiX/` bằng Arduino IDE. Chân nối nằm ở đầu mỗi file.
-
-| Bài | Nội dung |
-|---|---|
-| [Bài 1](LAB1/Bai1/Bai1.ino) | Đếm nhị phân bằng 4 LED, có nút đổi chiều đếm |
-| [Bài 2](LAB1/Bai2/Bai2.ino) | Dãy 10 LED theo biến trở, 3 chế độ hiển thị |
-| [Bài 3](LAB1/Bai3/Bai3.ino) | Trò chơi ghi nhớ dãy số trên LCD |
-| [Bài 4](LAB1/Bai4/Bai4.ino) | Hiện mã số sinh viên trên LED 7 đoạn |
-| [Bài 5](LAB1/Bai5/Bai5.ino) | Khóa số điện tử |
-| [Bài 6](LAB1/Bai6/Bai6.ino) | Mô phỏng thang máy 4 tầng |
-| Làm thêm | Phát video Bad Apple trên [OLED](LAB1/BadApple/) và [Nokia 5110](LAB1/BadApple_Nokia5110/) |
 
 ## Bắt đầu
 
