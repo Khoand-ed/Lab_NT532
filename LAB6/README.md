@@ -188,7 +188,29 @@ Thêm phòng hoặc sinh viên: sửa `rooms` hoặc `students` trong `config.js
 
 ## 6. Kết quả kiểm thử
 
-Kiểm thử ngày 24/12/2026 trên laptop, với client giả lập đọc ảnh từ thư mục. **Chưa chạy với Pi và USB camera thật.**
+### 6.1. Chạy thật với Raspberry Pi (28/12/2026)
+
+Một Pi (`pi-01`) với camera, đặt tại phòng E3.1; server, Kafka và ThingsBoard chạy trên laptop. **Chưa có dữ liệu từ Pi thứ hai**, nên việc hai Pi thật chạy cùng lúc ở hai phòng chưa được kiểm chứng (mới thử bằng client giả lập ở mục 6.2).
+
+Các lượt điểm danh được ghi, lấy từ `source/results/attendance_20261228.csv`:
+
+| Thời gian | Room ID | Sinh viên | Độ tin cậy |
+|---|---|---|---|
+| 14:51:03 | E3.1 | Lâm Hoàng Phước | 0,75 |
+| 14:58:12 | E3.1 | Nguyễn Đăng Khoa | 0,90 |
+| 15:00:38 | E3.1 | Võ Tấn Tài | 0,98 |
+| 15:03:55 | E3.1 | Nguyễn Đăng Khoa | 0,73 |
+| 15:12:12 | E3.1 | Nguyễn Đăng Khoa | 0,89 |
+| 15:12:42 | E3.1 | Võ Tấn Tài | 0,97 |
+
+- Cả 3 thành viên đều được nhận ra và ghi điểm danh. Bốn lượt đầu đã được đối chiếu là có trên ThingsBoard.
+- Quy tắc 5 phút hoạt động đúng: Tài đứng lại trước camera lúc 15:04-15:05 thì chỉ báo "đã điểm danh", không ghi thêm.
+- Từ 14:58 đến 15:05, 84 trên 178 lượt phát hiện khuôn mặt ra `Unknown`. Không ghi lại lúc đó ai đứng trước camera, nên con số này không phải tỷ lệ nhận sai, và chưa đo được độ chính xác với camera thật.
+- Thêm phòng mới mà không khởi động lại server thì ảnh vẫn được nhận diện nhưng không ghi điểm danh, vì server chỉ đọc `config.json` lúc khởi động.
+
+### 6.2. Client giả lập (24/12/2026)
+
+Chạy trên laptop, client đọc ảnh từ thư mục thay cho camera.
 
 | Tình huống | Kết quả |
 |---|---|
